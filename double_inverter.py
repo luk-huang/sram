@@ -397,12 +397,30 @@ def double_inverter(
         metal_layer,
     )
 
-    _ = add_segment_trace(
+    bridge_x = (right_top_anchor.gate_left[0] + left_bottom_anchor.gate_right[0]) / 2
+    _ = add_horizontal_trace(
         D,
-        start=(right_top_anchor.gate_left[0], vout_y),
-        end=(left_bottom_anchor.gate_right[0], left_bottom_anchor.gate_right[1]),
+        right_top_anchor.gate_left[0],
+        bridge_x,
+        vout_y,
+        wire_width,
+        metal_layer,
+    )
+    _ = add_vertical_trace(
+        D,
+        x=bridge_x,
+        y1=vout_y,
+        y2=left_bottom_anchor.gate_right[1],
         width=wire_width,
         layer=metal_layer,
+    )
+    _ = add_horizontal_trace(
+        D,
+        bridge_x,
+        left_bottom_anchor.gate_right[0],
+        left_bottom_anchor.gate_right[1],
+        wire_width,
+        metal_layer,
     )
 
     if config.add_io_pads:
