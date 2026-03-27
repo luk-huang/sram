@@ -7,17 +7,11 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from typing import Any, Optional, Tuple, cast, Literal
+from transistor import (
+    TransistorConfig,
+    transistor,
+)
 
-try:
-    from .transistor import (
-        TransistorConfig,
-        transistor,
-    )
-except ImportError:
-    from transistor import (  # type: ignore
-        TransistorConfig,
-        transistor,
-    )
 
 
 set_quickplot_options(blocking=True)

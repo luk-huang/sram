@@ -5,29 +5,17 @@ from phidl import set_quickplot_options
 from dataclasses import dataclass, field, replace
 
 from typing import Any, Optional, Tuple, cast, Literal
+from transistor import TransistorConfig, transistor
+from inverter import (
+    InverterAnchors,
+    InverterTransistorConfig,
+    add_horizontal_trace,
+    add_vertical_trace,
+    default_layers,
+    merge_transistor_config,
+    rotated_transistor_anchors,
+)
 
-try:
-    from .transistor import TransistorConfig, transistor
-    from .inverter import (
-        InverterAnchors,
-        InverterTransistorConfig,
-        add_horizontal_trace,
-        add_vertical_trace,
-        default_layers,
-        merge_transistor_config,
-        rotated_transistor_anchors,
-    )
-except ImportError:
-    from transistor import TransistorConfig, transistor  # type: ignore
-    from inverter import (  # type: ignore
-        InverterAnchors,
-        InverterTransistorConfig,
-        add_horizontal_trace,
-        add_vertical_trace,
-        default_layers,
-        merge_transistor_config,
-        rotated_transistor_anchors,
-    )
 
 
 
@@ -50,6 +38,7 @@ class DoubleInverterConfig:
     wraparound_drop_ratio_to_spacing: float = 3.0
     wraparound_left_ratio_to_gap: float = 0.75
     wraparound_right_ratio_to_gap: float = 0.75
+    wraparound_pad_clearance: float = 10
     add_io_pads: bool = True
     io_pad_size: Tuple[float, float] = (100, 100)
     io_pad_gap: float = 10
@@ -101,9 +90,9 @@ def add_labels(
         vdd_label.center = (0, vdd_y + 22)
 
     if gnd_pad is not None:
-        gnd_label.center = (gnd_pad.x, gnd_pad.ymin - gnd_label.ysize / 2 - 8)
+        gnd_label.center = (gnd_pad.x, gnd_pad.ymin - gnd_label.ysize / 2 - 20)
     else:
-        gnd_label.center = (0, gnd_y - 22)
+        gnd_label.center = (0, gnd_y - 45)
 
 
 def double_inverter(
@@ -354,8 +343,14 @@ def double_inverter(
         wire_width * 6,
     )
     feedback_y = gnd_y - wraparound_drop
-    wrap_left_x = left_bottom_anchor.gate_left[0] - wrap_left_offset
-    wrap_right_x = right_bottom_anchor.gate_right[0] + wrap_right_offset
+    base_wrap_left_x = left_bottom_anchor.gate_left[0] - wrap_left_offset
+    base_wrap_right_x = right_bottom_anchor.gate_right[0] + wrap_right_offset
+    if gnd_pad is not None:
+        base_wrap_left_x = gnd_pad.xmin - (wire_width / 2) - config.wraparound_pad_clearance
+        base_wrap_right_x = gnd_pad.xmax + (wire_width / 2) + config.wraparound_pad_clearance
+        feedback_y = gnd_pad.ymin - (wire_width / 2) - config.wraparound_pad_clearance
+    wrap_left_x = base_wrap_left_x
+    wrap_right_x = base_wrap_right_x
     _ = add_horizontal_trace(
         D,
         left_output_x,
@@ -424,8 +419,6 @@ def double_inverter(
     )
 
     if config.add_io_pads:
-        wraparound_min_x = min(wrap_left_x, wrap_right_x)
-        wraparound_max_x = max(wrap_left_x, wrap_right_x)
         left_vout_pad = cast(
             Any,
             D << pg.rectangle(config.io_pad_size, layer=metal_layer),
@@ -435,7 +428,7 @@ def double_inverter(
             D << pg.rectangle(config.io_pad_size, layer=metal_layer),
         )
 
-        left_vout_pad.xmax = wraparound_min_x - config.io_pad_gap
+        left_vout_pad.xmax = base_wrap_left_x - (wire_width / 2) - config.io_pad_gap
         left_vout_pad.y = vout_y
         _ = add_horizontal_trace(
             D,
@@ -446,7 +439,7 @@ def double_inverter(
             metal_layer,
         )
 
-        right_vout_pad.xmin = wraparound_max_x + config.io_pad_gap
+        right_vout_pad.xmin = base_wrap_right_x + (wire_width / 2) + config.io_pad_gap
         right_vout_pad.y = vout_y
         _ = add_horizontal_trace(
             D,
@@ -485,7 +478,20 @@ def double_inverter(
             gnd_pad=gnd_pad,
         )
 
+    original_center = D.center
     D.move(-D.center)
+    D.add_port(
+        name="left_vout",
+        midpoint=(left_output_x - original_center[0], vout_y - original_center[1]),
+        width=int(wire_width),
+        orientation=180,
+    )
+    D.add_port(
+        name="right_vout",
+        midpoint=(right_output_right_x - original_center[0], vout_y - original_center[1]),
+        width=int(wire_width),
+        orientation=0,
+    )
     return D
 
 

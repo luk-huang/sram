@@ -6,25 +6,15 @@ from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 
 from typing import Any, Optional, Tuple, cast
+from transistor import TransistorConfig, transistor, default_layers
+from double_inverter import DoubleInverterConfig, double_inverter
+from inverter import (
+    add_horizontal_trace,
+    add_vertical_trace,
+    merge_transistor_config,
+    rotated_transistor_anchors,
+)
 
-try:
-    from .transistor import TransistorConfig, transistor, default_layers
-    from .double_inverter import DoubleInverterConfig, double_inverter
-    from .inverter import (
-        add_horizontal_trace,
-        add_vertical_trace,
-        merge_transistor_config,
-        rotated_transistor_anchors,
-    )
-except ImportError:
-    from transistor import TransistorConfig, transistor, default_layers  # type: ignore
-    from double_inverter import DoubleInverterConfig, double_inverter  # type: ignore
-    from inverter import (  # type: ignore
-        add_horizontal_trace,
-        add_vertical_trace,
-        merge_transistor_config,
-        rotated_transistor_anchors,
-    )
 
 
 set_quickplot_options(blocking=True)
@@ -48,6 +38,9 @@ class DoubleInverterNodes:
     bottom_supply_y: float
     wrap_left_x: float
     wrap_right_x: float
+    transistor_mid_y: float
+    gate_mid_y: float
+    vout_y: float
 
 
 @dataclass
@@ -66,9 +59,11 @@ class SRAMConfig:
         )
     )
     wl_pad_size: Tuple[float, float] = (100, 100)
+    wl_pad_gap: float = 10
+    wl_side_margin: float = 10
     bitline_pad_size: Tuple[float, float] = (100, 100)
     bitline_pad_gap: float = 20
-    wl_height_margin: float = 40
+    wl_height_margin: float = 10
     add_text: bool = True
 
 
@@ -349,6 +344,9 @@ def _double_inverter_nodes(
         bottom_supply_y=gnd_y - center_shift[1],
         wrap_left_x=wrap_left_x - center_shift[0],
         wrap_right_x=wrap_right_x - center_shift[0],
+        transistor_mid_y=-center_shift[1],
+        gate_mid_y=((left_top_anchor.gate_left[1] + left_bottom_anchor.gate_right[1]) / 2) - center_shift[1],
+        vout_y=-center_shift[1],
     )
 
 
@@ -373,6 +371,8 @@ def sram(
     di_nodes = _double_inverter_nodes(di_config, layer_set)
     di_dev = double_inverter(di_config, layer_set=layer_set)
     di_ref = cast(Any, top << di_dev)
+    left_vout_x = di_ref.ports["left_vout"].midpoint[0]
+    right_vout_x = di_ref.ports["right_vout"].midpoint[0]
 
     access_config = replace(config.access_transistor, add_pads=False, show_text=False)
     access_dev = transistor(access_config, layer_set=layer_set)
@@ -383,14 +383,17 @@ def sram(
     access_dev_bbox = (access_dev.xmin, access_dev.ymin, access_dev.xmax, access_dev.ymax)
     access_half_width = (access_dev_bbox[2] - access_dev_bbox[0]) / 2
     access_outer_gap = 18
+    access_wire_y = (
+        di_ref.ports["left_vout"].midpoint[1] + di_ref.ports["right_vout"].midpoint[1]
+    ) / 2
 
     left_access_center = (
         di_nodes.wrap_left_x - access_half_width - access_outer_gap,
-        di_nodes.left_storage_node[1],
+        access_wire_y,
     )
     right_access_center = (
         di_nodes.wrap_right_x + access_half_width + access_outer_gap,
-        di_nodes.right_storage_node[1],
+        access_wire_y,
     )
 
     left_access_ref = cast(Any, top << access_dev)
@@ -405,16 +408,16 @@ def sram(
     _ = add_horizontal_trace(
         top,
         left_access.drain_center[0],
-        di_nodes.left_storage_node[0],
-        di_nodes.left_storage_node[1],
+        left_vout_x,
+        access_wire_y,
         di_config.wire_width,
         metal_layer,
     )
     _ = add_horizontal_trace(
         top,
-        di_nodes.right_storage_node[0],
+        right_vout_x,
         right_access.source_center[0],
-        di_nodes.right_storage_node[1],
+        access_wire_y,
         di_config.wire_width,
         metal_layer,
     )
@@ -428,33 +431,21 @@ def sram(
             + di_config.supply_pad_size[1]
         )
         wl_y = max(wl_y, vdd_pad_top_y + config.wl_height_margin)
+    wl_pad = cast(Any, top << pg.rectangle(config.wl_pad_size, layer=metal_layer))
+    wl_pad.center = (
+        (left_access.gate_center[0] + right_access.gate_center[0]) / 2,
+        wl_y + (di_config.wire_width / 2) + config.wl_pad_size[1] / 2 + config.wl_pad_gap,
+    )
+    wl_left_x = left_access.gate_center[0]
+    wl_right_x = right_access.gate_center[0]
     _ = add_horizontal_trace(
         top,
-        left_access.gate_center[0],
-        right_access.gate_center[0],
+        wl_left_x,
+        wl_right_x,
         wl_y,
         di_config.wire_width,
         metal_layer,
     )
-    _ = add_vertical_trace(
-        top,
-        x=left_access.gate_center[0],
-        y1=left_access.gate_top_y,
-        y2=wl_y,
-        width=di_config.wire_width,
-        layer=metal_layer,
-    )
-    _ = add_vertical_trace(
-        top,
-        x=right_access.gate_center[0],
-        y1=right_access.gate_top_y,
-        y2=wl_y,
-        width=di_config.wire_width,
-        layer=metal_layer,
-    )
-
-    wl_pad = cast(Any, top << pg.rectangle(config.wl_pad_size, layer=metal_layer))
-    wl_pad.center = ((left_access.gate_center[0] + right_access.gate_center[0]) / 2, wl_y + config.wl_pad_size[1] / 2 + 20)
     _ = add_vertical_trace(
         top,
         x=wl_pad.x,
@@ -462,6 +453,38 @@ def sram(
         y2=wl_pad.ymin,
         width=di_config.wire_width,
         layer=metal_layer,
+    )
+    _ = add_vertical_trace(
+        top,
+        x=wl_left_x,
+        y1=left_access.gate_top_y,
+        y2=wl_y,
+        width=di_config.wire_width,
+        layer=metal_layer,
+    )
+    _ = add_vertical_trace(
+        top,
+        x=wl_right_x,
+        y1=right_access.gate_top_y,
+        y2=wl_y,
+        width=di_config.wire_width,
+        layer=metal_layer,
+    )
+    _ = add_horizontal_trace(
+        top,
+        left_access.gate_center[0],
+        wl_left_x,
+        left_access.gate_top_y,
+        di_config.wire_width,
+        metal_layer,
+    )
+    _ = add_horizontal_trace(
+        top,
+        right_access.gate_center[0],
+        wl_right_x,
+        right_access.gate_top_y,
+        di_config.wire_width,
+        metal_layer,
     )
 
     # Bitline and bitline-bar pads.
