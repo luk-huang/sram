@@ -267,7 +267,7 @@ if __name__ == "__main__":
         output_device = transistor(
             config=TransistorConfig(
                 add_pads=False,
-                show_text=False,
+                show_text=True,
             ),
             layer_set=ls,
         )

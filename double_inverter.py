@@ -33,7 +33,7 @@ class DoubleInverterConfig:
     wire_width: float = 5
     rail_width: float = 15
     device_spacing_factor: float = 5
-    inverter_gap_factor: float = 2
+    inverter_gap_factor: float = .25
     supply_rail_margin_factor: float = 3
     wraparound_drop_ratio_to_spacing: float = 3.0
     wraparound_left_ratio_to_gap: float = 0.75
@@ -345,10 +345,10 @@ def double_inverter(
     feedback_y = gnd_y - wraparound_drop
     base_wrap_left_x = left_bottom_anchor.gate_left[0] - wrap_left_offset
     base_wrap_right_x = right_bottom_anchor.gate_right[0] + wrap_right_offset
-    if gnd_pad is not None:
-        base_wrap_left_x = gnd_pad.xmin - (wire_width / 2) - config.wraparound_pad_clearance
-        base_wrap_right_x = gnd_pad.xmax + (wire_width / 2) + config.wraparound_pad_clearance
-        feedback_y = gnd_pad.ymin - (wire_width / 2) - config.wraparound_pad_clearance
+    # if gnd_pad is not None:
+    #     base_wrap_left_x = gnd_pad.xmin - (wire_width / 2) - config.wraparound_pad_clearance
+    #     base_wrap_right_x = gnd_pad.xmax + (wire_width / 2) + config.wraparound_pad_clearance
+    #     feedback_y = gnd_pad.ymin - (wire_width / 2) - config.wraparound_pad_clearance
     wrap_left_x = base_wrap_left_x
     wrap_right_x = base_wrap_right_x
     _ = add_horizontal_trace(
@@ -497,7 +497,17 @@ def double_inverter(
 
 if __name__ == "__main__":
     ls = default_layers()
-    D = double_inverter(DoubleInverterConfig(), layer_set=ls)
+    config = DoubleInverterConfig()
+    W_mesa = 200.0
+    config.left.pull_up = replace(config.left.pull_up, W_mesa=W_mesa)
+    config.right.pull_up = replace(config.right.pull_up, W_mesa=W_mesa)
+
+    config.add_io_pads = True
+    config.add_supply_pads = True
+    config.io_pad_gap = 20
+    config.wraparound_pad_clearance = 200
+
+    D = double_inverter(config, layer_set=ls)
     D.write_gds(
         "ITO-TFT-Double-Inverter.gds",
         unit=1e-6,

@@ -382,7 +382,7 @@ def sram(
     access_offset = (access_gate_width + access_terminal_width) / 2 - access_config.L_overlap
     access_dev_bbox = (access_dev.xmin, access_dev.ymin, access_dev.xmax, access_dev.ymax)
     access_half_width = (access_dev_bbox[2] - access_dev_bbox[0]) / 2
-    access_outer_gap = 18
+    access_outer_gap = 80
     access_wire_y = (
         di_ref.ports["left_vout"].midpoint[1] + di_ref.ports["right_vout"].midpoint[1]
     ) / 2
